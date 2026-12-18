@@ -1,0 +1,390 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceRole {
+  ADMIN
+  REQUESTER
+  APPROVER
+  VIEWER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  EXTRACTED
+  NEEDS_CORRECTION
+  BLOCKED
+  READY_FOR_APPROVAL
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PAYMENT_PREPARED
+  SUBMITTED
+  CONFIRMED
+  FAILED
+  RECONCILIATION_REQUIRED
+}
+
+enum PolicyDecision {
+  ALLOWED
+  BLOCKED
+  NEEDS_APPROVAL
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PREPARED
+  SUBMISSION_PENDING
+  SUBMITTED
+  CONFIRMED
+  FAILED
+  RECONCILIATION_REQUIRED
+  EXPIRED
+}
+
+enum ReceiptVerificationStatus {
+  PENDING
+  SUBMITTED
+  CONFIRMED
+  FAILED
+  EXPIRED
+  RECONCILIATION_REQUIRED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdWorkspaces Workspace[]       @relation("WorkspaceCreator")
+  memberships       WorkspaceMember[]
+  createdInvoices    Invoice[]          @relation("InvoiceCreator")
+  requestedApprovals ApprovalRequest[]  @relation("ApprovalRequester")
+  decidedApprovals   ApprovalRequest[]  @relation("ApprovalDecider")
+  approvalDecisions  ApprovalDecision[] @relation("ApprovalDecisionActor")
+  policyEvaluations  PolicyEvaluation[] @relation("PolicyEvaluator")
+  initiatedPayments  Payment[]          @relation("PaymentInitiator")
+  auditEvents        AuditEvent[]       @relation("AuditActor")
+
+  @@index([email])
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  creator           User               @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  members           WorkspaceMember[]
+  policy            WorkspacePolicy?
+  policyEvaluations PolicyEvaluation[]
+  vendors           Vendor[]
+  invoices          Invoice[]
+  approvalRequests  ApprovalRequest[]
+  approvalDecisions ApprovalDecision[]
+  payments          Payment[]
+  receipts          PaymentReceipt[]
+  auditEvents       AuditEvent[]
+
+  @@index([createdBy])
+}
+
+model WorkspaceMember {
+  id          String        @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole
+  createdAt   DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model WorkspacePolicy {
+  id                        String   @id @default(uuid())
+  workspaceId               String   @unique
+  autoApproveLimit          Decimal  @default(0) @db.Decimal(18, 7)
+  maxSinglePaymentLimit     Decimal  @default(0) @db.Decimal(18, 7)
+  requireApprovalAbove      Decimal  @default(0) @db.Decimal(18, 7)
+  allowSelfApproval         Boolean  @default(false)
+  requireApprovedVendor     Boolean  @default(true)
+  requireCompleteExtraction Boolean  @default(true)
+  minApprovers              Int      @default(1)
+  allowedCurrencies         Json?
+  allowedAssetCodes         Json?
+  version                   Int      @default(1)
+  updatedBy                 String?
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  evaluations PolicyEvaluation[]
+}
+
+model Vendor {
+  id             String    @id @default(uuid())
+  workspaceId    String
+  name           String
+  email          String?
+  contactDetails String?
+  walletAddress  String
+  isApproved     Boolean   @default(false)
+  approvedBy     String?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoices  Invoice[]
+
+  @@unique([workspaceId, walletAddress])
+  @@index([workspaceId, isApproved])
+  @@index([workspaceId, name])
+}
+
+model Invoice {
+  id                 String          @id @default(uuid())
+  workspaceId        String
+  vendorId           String?
+  createdBy          String
+  invoiceNumber      String?
+  vendorName         String?
+  invoiceDate        DateTime?
+  dueDate            DateTime?
+  description        String?
+  amount             Decimal?        @db.Decimal(18, 7)
+  currency           String          @default("USD")
+  assetCode          String          @default("USDC")
+  destinationWallet  String?
+  invoiceFingerprint String?
+  fileUrl            String?
+  fileMimeType       String?
+  fileOriginalName   String?
+  fileSizeBytes      Int?
+  lineItems          Json?
+  status             InvoiceStatus   @default(DRAFT)
+  policyStatus       PolicyDecision?
+  policyReason       String?
+  version            Int             @default(1)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  workspace         Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  vendor            Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  creator           User                @relation("InvoiceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  extractions       InvoiceExtraction[]
+  policyEvaluations PolicyEvaluation[]
+  approvalRequests  ApprovalRequest[]
+  payments          Payment[]
+  receipts          PaymentReceipt[]
+
+  @@unique([workspaceId, invoiceFingerprint])
+  @@index([workspaceId, status])
+  @@index([workspaceId, vendorId])
+  @@index([createdBy])
+}
+
+model InvoiceExtraction {
+  id               String   @id @default(uuid())
+  invoiceId        String
+  idempotencyKey   String?
+  documentSha256   String?
+  extractionStatus String   @default("SUCCEEDED")
+  extractionMethod String?
+  extractedData    Json
+  confidenceData   Json
+  warnings         Json?
+  provider         String
+  model            String?
+  latencyMs        Int?
+  errorMessage     String?
+  createdAt        DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, idempotencyKey])
+  @@index([invoiceId, createdAt])
+  @@index([invoiceId, documentSha256])
+}
+
+model PolicyEvaluation {
+  id                  String         @id @default(uuid())
+  workspaceId         String
+  invoiceId           String
+  policyId            String
+  policyVersion       Int
+  evaluatedBy         String?
+  decision            PolicyDecision
+  reasonCodes         Json
+  explanations        Json
+  policySnapshot      Json
+  invoiceAmount       Decimal?       @db.Decimal(18, 7)
+  invoiceStatusBefore InvoiceStatus
+  invoiceStatusAfter  InvoiceStatus
+  evaluatedAt         DateTime       @default(now())
+
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice          Invoice           @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  policy           WorkspacePolicy   @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  evaluator        User?             @relation("PolicyEvaluator", fields: [evaluatedBy], references: [id], onDelete: SetNull)
+  approvalRequests ApprovalRequest[]
+
+  @@index([workspaceId, invoiceId, evaluatedAt])
+  @@index([policyId])
+}
+
+model ApprovalRequest {
+  id                 String         @id @default(uuid())
+  workspaceId        String
+  invoiceId          String
+  policyEvaluationId String?
+  policyVersion      Int            @default(1)
+  requiredApprovals  Int            @default(1)
+  requestedBy        String
+  approverId         String?
+  status             ApprovalStatus @default(PENDING)
+  reason             String?
+  version            Int            @default(1)
+  decidedAt          DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  workspace        Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice          Invoice            @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  policyEvaluation PolicyEvaluation?  @relation(fields: [policyEvaluationId], references: [id], onDelete: SetNull)
+  requester        User               @relation("ApprovalRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+  approver         User?              @relation("ApprovalDecider", fields: [approverId], references: [id], onDelete: Restrict)
+  decisions        ApprovalDecision[]
+
+  @@index([workspaceId, status, createdAt])
+  @@index([invoiceId, status])
+  @@index([status, createdAt])
+}
+
+model ApprovalDecision {
+  id                String         @id @default(uuid())
+  workspaceId       String
+  approvalRequestId String
+  approverId        String
+  decision          ApprovalStatus
+  reason            String?
+  decidedAt         DateTime       @default(now())
+
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  approvalRequest ApprovalRequest @relation(fields: [approvalRequestId], references: [id], onDelete: Cascade)
+  approver        User            @relation("ApprovalDecisionActor", fields: [approverId], references: [id], onDelete: Restrict)
+
+  @@unique([approvalRequestId, approverId])
+  @@index([workspaceId, decidedAt])
+}
+
+model Payment {
+  id                 String        @id @default(uuid())
+  workspaceId        String
+  invoiceId          String
+  approvalRequestId  String?
+  policyEvaluationId String?
+  policyVersion      Int           @default(1)
+  initiatedBy        String
+  idempotencyKey     String
+  network            String
+  asset              String
+  assetIssuer        String
+  amount             Decimal       @db.Decimal(18, 7)
+  sourceWallet       String
+  destination        String
+  sequenceNumber     String?
+  maxFeeBaseUnits    Int?
+  unsignedXdr        String?
+  preparedTxHash     String?
+  transactionHash    String?       @unique
+  status             PaymentStatus @default(PREPARED)
+  ledger             Int?
+  failureReason      String?
+  receiptData        Json?
+  version            Int           @default(1)
+  expiresAt          DateTime?
+  preparedAt         DateTime      @default(now())
+  submittedAt        DateTime?
+  confirmedAt        DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice   Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  initiator User            @relation("PaymentInitiator", fields: [initiatedBy], references: [id], onDelete: Restrict)
+  receipt   PaymentReceipt?
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, invoiceId])
+  @@index([invoiceId, status])
+  @@index([status, expiresAt])
+  @@index([status, createdAt])
+}
+
+model PaymentReceipt {
+  id                 String                    @id @default(uuid())
+  workspaceId        String
+  paymentId          String                    @unique
+  invoiceId          String
+  receiptNumber      String                    @unique
+  verificationStatus ReceiptVerificationStatus
+  network            String
+  asset              String
+  assetIssuer        String
+  amount             Decimal                   @db.Decimal(18, 7)
+  sourceWallet       String
+  destination        String
+  transactionHash    String?
+  ledger             Int?
+  confirmedAt        DateTime?
+  receiptPayload     Json
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  payment   Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice   Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, invoiceId])
+}
+
+model AuditEvent {
+  id          String   @id @default(uuid())
+  workspaceId String
+  actorId     String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, action, createdAt])
+  @@index([workspaceId, entityType, entityId, createdAt])
+  @@index([workspaceId, actorId, createdAt])
+  @@index([entityType, entityId])
+}
