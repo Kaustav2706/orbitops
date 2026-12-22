@@ -1,0 +1,195 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #141312;
+    color: #f0ece6;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  * {
+    border-color: #2e2a26;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #141312;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #2e2a26;
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3d3732;
+  }
+
+  input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(0.75) sepia(0.1) hue-rotate(350deg);
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card {
+    background-color: #1c1a18;
+    border: 1px solid #2e2a26;
+    border-radius: 8px;
+  }
+
+  .card-sunken {
+    background-color: #171514;
+    border: 1px solid #2e2a26;
+    border-radius: 6px;
+  }
+
+  .input-base {
+    width: 100%;
+    background-color: #141312;
+    border: 1px solid #2e2a26;
+    border-radius: 6px;
+    color: #f0ece6;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    padding: 0.5625rem 0.75rem;
+    transition: border-color 150ms ease;
+    outline: none;
+  }
+
+  .input-base::placeholder {
+    color: #736c64;
+  }
+
+  .input-base:focus {
+    border-color: #d95d39;
+  }
+
+  .input-base:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: #d95d39;
+    color: #f0ece6;
+    border: 1px solid #d95d39;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 0.5rem 0.9375rem;
+    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: #e26b48;
+    border-color: #e26b48;
+  }
+
+  .btn-primary:active:not(:disabled) {
+    background-color: #c44f2d;
+    border-color: #c44f2d;
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: #1c1a18;
+    color: #f0ece6;
+    border: 1px solid #2e2a26;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 0.5rem 0.9375rem;
+    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: #23201d;
+    border-color: #3d3732;
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: rgba(214, 69, 69, 0.12);
+    color: #e87777;
+    border: 1px solid rgba(214, 69, 69, 0.3);
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 0.5rem 0.9375rem;
+    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background-color: rgba(214, 69, 69, 0.2);
+    border-color: rgba(214, 69, 69, 0.45);
+  }
+
+  .btn-danger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .label-xs {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #9c958c;
+  }
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.skeleton {
+  background-color: #23201d;
+  border-radius: 4px;
+  animation: skeleton-pulse 1.5s ease-in-out infinite;
+}
