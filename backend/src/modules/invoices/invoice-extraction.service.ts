@@ -402,8 +402,8 @@ export async function extractInvoiceDocument(
           ? InvoiceStatus.NEEDS_CORRECTION
           : InvoiceStatus.EXTRACTED;
 
-      const updatedInvoice = await tx.invoice.update({
-        where: { id: existing.id },
+      const updateResult = await tx.invoice.updateMany({
+        where: { id: existing.id, workspaceId, version: existing.version },
         data: {
           vendorId: nextVendorId,
           vendorName: nextVendorName,
@@ -424,7 +424,17 @@ export async function extractInvoiceDocument(
                 policyReason: `Duplicate invoice detected matching ${duplicateInvoiceId}`,
               }
             : {}),
+          version: { increment: 1 },
         },
+      });
+      if (updateResult.count === 0) {
+        throw new ConflictError(
+          'Invoice was modified concurrently while extraction was running',
+          'CONFLICT',
+        );
+      }
+      const updatedInvoice = await tx.invoice.findUniqueOrThrow({
+        where: { id: existing.id },
         select: invoiceSelect,
       });
 

@@ -57,6 +57,30 @@ describe('M8 OpenAPI 3.1 Documentation & Hardening checks', () => {
       expect(spec.paths[p]).toBeDefined();
     }
 
+    // Phase 09 contract conformance checks against actual backend DTOs and status codes
+    const authData = spec.components.schemas.AuthSuccessData as {
+      properties: {
+        tokenType?: unknown;
+        workspaces: { items: { properties: Record<string, unknown> } };
+      };
+    };
+    expect(authData.properties.tokenType).toBeDefined();
+    expect(authData.properties.workspaces.items.properties.name).toBeDefined();
+    expect(authData.properties.workspaces.items.properties.workspaceName).toBeUndefined();
+
+    const invoiceSchema = spec.components.schemas.Invoice as {
+      properties: Record<string, unknown>;
+    };
+    expect(invoiceSchema.properties.policyStatus).toBeDefined();
+    expect(invoiceSchema.properties.policyReason).toBeDefined();
+
+    const memberPath = spec.paths['/api/workspaces/{workspaceId}/members/{memberId}'] as {
+      patch: { responses: Record<string, unknown> };
+      delete: { responses: Record<string, unknown> };
+    };
+    expect(memberPath.patch.responses['400']).toBeDefined();
+    expect(memberPath.delete.responses['400']).toBeDefined();
+
     // Ensure every documented operation has summary and responses, and no leaked secret formats exist
     const serialized = JSON.stringify(spec);
     expect(serialized).not.toMatch(/\bS[A-Z2-7]{55}\b/);

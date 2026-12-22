@@ -31,12 +31,15 @@ const TAB_FILTERS: Record<QueueTab, (status: InvoiceStatus) => boolean> = {
 };
 
 function getPolicyCheckBadge(inv: Invoice): { label: string; tone: 'sage' | 'ochre' | 'crimson' | 'neutral' } {
+  if (inv.policyStatus === 'BLOCKED') return { label: 'BLOCKED', tone: 'crimson' };
+  if (inv.policyStatus === 'NEEDS_APPROVAL') return { label: 'APPROVAL REQ', tone: 'ochre' };
+  if (inv.policyStatus === 'ALLOWED') return { label: 'PASSED', tone: 'sage' };
   if (inv.status === 'BLOCKED') return { label: 'BLOCKED', tone: 'crimson' };
   if (inv.status === 'NEEDS_CORRECTION') return { label: 'RISK REVIEW', tone: 'ochre' };
   if (inv.status === 'DRAFT') return { label: 'UNCHECKED', tone: 'neutral' };
   if (inv.status === 'REJECTED' || inv.status === 'FAILED') return { label: 'FAILED', tone: 'crimson' };
   if (inv.vendor && !inv.vendor.isApproved) return { label: 'UNAPPROVED VENDOR', tone: 'ochre' };
-  return { label: 'PASSED', tone: 'sage' };
+  return { label: 'UNCHECKED', tone: 'neutral' };
 }
 
 function escapeCsvCell(value: string): string {

@@ -41,7 +41,7 @@ export function AuditTrailPage() {
         action: actionFilter.trim() || undefined,
         entityType: entityTypeFilter.trim() || undefined,
       }),
-    enabled: Boolean(activeWorkspace),
+    enabled: Boolean(activeWorkspace) && hasRoleAccess,
     retry: false,
   });
 

@@ -260,6 +260,8 @@ export interface Invoice {
   fileSizeBytes: number | null;
   lineItems: InvoiceLineItem[] | unknown;
   status: InvoiceStatus;
+  policyStatus?: PolicyDecision | null;
+  policyReason?: string | null;
   createdAt: string;
   updatedAt: string;
   vendor: {

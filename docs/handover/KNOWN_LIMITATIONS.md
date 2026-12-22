@@ -11,8 +11,9 @@ This document states honestly what is verified, what requires external credentia
 ## 2. Stellar Network Locked to Testnet Only
 - `STELLAR_NETWORK` (`testnet`) and `STELLAR_NETWORK_PASSPHRASE` (`Test SDF Network ; September 2015`) are hard-restricted by Zod startup validation in `backend/src/config/env.ts`. Production Mainnet payments must NOT be enabled without separate key/trustline/monitoring/compliance sign-off.
 
-## 3. Frontend & Browser Wallet UI Out of Scope
-- No React frontend exists in this repository. Freighter (`@stellar/freighter-api`) browser signing flows are formally specified in `STELLAR_INTEGRATION_CONTRACT.md` and `.planning/FREIGHTER-INTEGRATION-CONTRACT.md`, but have not been exercised end-to-end inside a Chromium extension runtime.
+## 3. Frontend & Browser Wallet UI Status
+- A React + Vite frontend exists in `frontend/` (merged in commit `3a01033`) and was aligned to backend & Freighter contracts in Phase 09 (`.planning/phases/09-system-integration/SPEC.md`).
+- **Remaining Limitation:** Freighter (`@stellar/freighter-api`) browser extension signing flows have not yet been exercised end-to-end inside a live Chromium extension runtime. `frontend/` also lacks automated unit/component/E2E test tooling (Vitest/Playwright/ESLint).
 
 ## 4. Storage, Rate Limiting & Worker Scaling
 - **Local File Storage (`STORAGE_DRIVER=local`):** Private invoice PDFs/images are saved on local disk under `UPLOAD_DIR`. Multi-instance horizontal scaling would require migrating to an S3-compatible private object store (`StorageDriver` abstraction).

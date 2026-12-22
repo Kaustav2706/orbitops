@@ -7,7 +7,9 @@ Repository inspection of `c:\projects and hackathons\orbitops` confirms that the
 - `backend/` — Node.js + Express + TypeScript + Prisma + PostgreSQL REST API
 - `ai-service/` — Python FastAPI OCR & AI extraction microservice
 
-**Decision:** No frontend application currently exists in this repository, and creating an unrequested frontend scaffold would conflict with backend Milestone 6 boundaries. Instead, this document defines the complete, production-ready **Freighter (`@stellar/freighter-api`) Integration Contract** against the implemented M6 backend endpoints so the React frontend can bind directly without custody of private keys or seed phrases.
+**Status Update (2026-12-22 — Phase 09):** The React + Vite frontend now exists in `frontend/` (merged in commit `3a01033`), with `frontend/src/lib/freighter.ts`, `frontend/src/pages/InvoiceReviewPage.tsx`, and `frontend/src/pages/PaymentExecutionPage.tsx` updated in Phase 09 to follow this contract (canonical `GET /api/stellar/config` passphrase validation, `network === 'TESTNET'` and public-key checks, `accountCheck.ready` gating, `payment.expiresAt` pre-sign guard, and single-prompt signing via `skipReconnect`). Live Chromium extension E2E signing remains unverified until run with Freighter installed.
+
+This document defines the **Freighter (`@stellar/freighter-api`) Integration Contract** against the implemented M6+ backend endpoints so the React frontend binds cleanly without custody of private keys or seed phrases.
 
 ---
 

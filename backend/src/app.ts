@@ -29,6 +29,7 @@ export function createApp(): Express {
     cors({
       origin: env.FRONTEND_ORIGIN,
       credentials: true,
+      exposedHeaders: ['X-Request-Id', 'Content-Disposition'],
     }),
   );
 

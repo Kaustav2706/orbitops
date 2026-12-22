@@ -18,3 +18,8 @@
    - Append-only `AuditEvent` emission across every critical lifecycle event, `GET /api/audit`, structured payment receipt generation and payment history endpoints.
 8. **Milestone 8: Testing, Security Review & Documentation** (Depends on: M7) — **Completed**
    - Comprehensive unit, integration, and Testnet verification tests; OpenAPI 3.1 specification (`/api/docs.json`) & Swagger UI (`/api/docs`); security/reliability hardening; 7-document `docs/handover/` package & `backend/README.md`.
+9. **Phase 09: Frontend & End-to-End System Integration** (Depends on: M8 + merged `frontend/`) — **Verified**
+   - Codebase map created in `.planning/codebase/`; spec & plan in `.planning/phases/09-system-integration/`.
+   - Wave 1: CORS `exposedHeaders`, vendor wallet search, `InvoiceDto` policy metadata (+ `invoice-history.service.ts` sync), `GET /evaluation` `200 null` contract, `Idempotency-Key` mismatch check, optimistic-locking guards on extraction & payment invoice sync, OpenAPI fixes & conformance assertions.
+   - Wave 2: Freighter contract alignment (`GET /api/stellar/config`, `TESTNET` & StrKey checks, `expiresAt` guard, single-prompt signing, `accountCheck.ready` gate), consolidated payment polling, stable prepare idempotency keys, global `401` handler, and targeted UI fixes (`WorkspacesPage`, `AuditTrailPage`, `DashboardPage`, `InvoiceReviewPage`, `SettingsPage`, `InvoiceIntakePage`).
+   - Wave 3: Full verification green — `backend/` `tsc`/`eslint`/`build` + **16/16 Vitest files (71/71 tests)** on PostgreSQL 18 `orbitops_test`, `frontend/` `tsc --noEmit` + `vite build`, `ai-service/` `pytest` (**5/5**).

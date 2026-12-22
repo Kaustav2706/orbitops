@@ -18,13 +18,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Badge } from '../components/Badge';
 import { CopyButton } from '../components/CopyButton';
 import { CardSkeleton, ErrorBanner } from '../components/Feedback';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
+import { api, createIdempotencyKey } from '../lib/api';
 import {
   extractGstinFromText,
   formatBytes,
@@ -72,6 +72,8 @@ export function InvoiceReviewPage() {
   const invoiceId = id ?? '';
   const { user, activeWorkspace } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
   const role = activeWorkspace?.role ?? null;
@@ -98,7 +100,18 @@ export function InvoiceReviewPage() {
   const [docError, setDocError] = useState<string | null>(null);
   const [docZoom, setDocZoom] = useState<100 | 125 | 150>(100);
 
-  const [actionError, setActionError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<unknown>(() => {
+    const state = location.state as { extractErrorMessage?: string } | null;
+    if (state?.extractErrorMessage) {
+      return new Error(`Document uploaded, but AI extraction failed: ${state.extractErrorMessage}`);
+    }
+    if (searchParams.get('extractError') === '1') {
+      return new Error(
+        'Document uploaded, but automatic AI extraction failed. Retry extraction or fill fields manually.',
+      );
+    }
+    return null;
+  });
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -106,9 +119,18 @@ export function InvoiceReviewPage() {
   // Prepare XDR modal state
   const [payModalOpen, setPayModalOpen] = useState(false);
   const [sourceWallet, setSourceWallet] = useState('');
+  const [prepareIdempotencyKey, setPrepareIdempotencyKey] = useState<string>(() =>
+    createIdempotencyKey('pay-prepare'),
+  );
   const [accountCheck, setAccountCheck] = useState<StellarAccountCheckResponse | null>(null);
   const [payModalError, setPayModalError] = useState<unknown>(null);
   const [connectingWallet, setConnectingWallet] = useState(false);
+
+  const stellarConfigQuery = useQuery({
+    queryKey: ['stellar-config'],
+    queryFn: () => api.stellar.config(),
+    staleTime: 5 * 60_000,
+  });
 
   const invoiceQuery = useQuery({
     queryKey: ['invoice', activeWorkspace?.id, invoiceId],
@@ -196,7 +218,7 @@ export function InvoiceReviewPage() {
       revoked = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [invoice?.id, invoice?.hasDocument, invoice?.fileOriginalName]);
+  }, [invoice?.id, invoice?.hasDocument, invoice?.fileOriginalName, invoice?.updatedAt]);
 
   const latestExtraction = extractionsQuery.data?.[0] ?? null;
   const extractedFields = (latestExtraction?.extractedData ?? {}) as ExtractedFields;
@@ -329,8 +351,16 @@ export function InvoiceReviewPage() {
     },
     onSuccess: async () => {
       setActionError(null);
-      setActionNotice('Approval recorded. Ready to prepare unsigned Stellar XDR.');
       await invalidateAll();
+      if (canPayRole) {
+        setPayModalError(null);
+        setAccountCheck(null);
+        setPrepareIdempotencyKey(createIdempotencyKey('pay-prepare'));
+        setPayModalOpen(true);
+        setActionNotice('Approval recorded. Check accounts and prepare unsigned Stellar XDR.');
+      } else {
+        setActionNotice('Approval recorded. Awaiting payment preparation by an authorized user.');
+      }
     },
     onError: (err) => setActionError(err),
   });
@@ -365,9 +395,11 @@ export function InvoiceReviewPage() {
   });
 
   const preparePaymentMutation = useMutation({
-    mutationFn: () => api.payments.prepare(invoiceId, sourceWallet.trim()),
+    mutationFn: () =>
+      api.payments.prepare(invoiceId, sourceWallet.trim(), prepareIdempotencyKey),
     onSuccess: async (res) => {
       setPayModalOpen(false);
+      setPrepareIdempotencyKey(createIdempotencyKey('pay-prepare'));
       await invalidateAll();
       navigate(`/payments/${res.payment.id}`);
     },
@@ -378,9 +410,11 @@ export function InvoiceReviewPage() {
     setConnectingWallet(true);
     setPayModalError(null);
     try {
-      const state = await connectFreighterWallet();
+      const state = await connectFreighterWallet(stellarConfigQuery.data?.networkPassphrase);
       if (state.address) {
         setSourceWallet(state.address);
+        setAccountCheck(null);
+        setPrepareIdempotencyKey(createIdempotencyKey('pay-prepare'));
       }
       if (state.error) {
         setPayModalError(new Error(state.error));
@@ -762,7 +796,12 @@ export function InvoiceReviewPage() {
                   <label htmlFor="rev-vendor-name" className="label-xs">
                     Vendor Name
                   </label>
-                  <ConfidenceBar value={confidence.vendor_name} />
+                  <div className="flex items-center gap-2">
+                    {invoice.vendor?.isApproved && (
+                      <span className="font-mono text-[10.5px] text-[#6EBE8E]">Whitelisted</span>
+                    )}
+                    <ConfidenceBar value={confidence.vendor_name} />
+                  </div>
                 </div>
                 <input
                   id="rev-vendor-name"
@@ -783,11 +822,7 @@ export function InvoiceReviewPage() {
                   <label htmlFor="rev-inv-num" className="label-xs">
                     Invoice Number
                   </label>
-                  {invoice.vendor?.isApproved ? (
-                    <span className="font-mono text-[10.5px] text-[#6EBE8E]">Whitelisted</span>
-                  ) : (
-                    <ConfidenceBar value={confidence.invoice_number} />
-                  )}
+                  <ConfidenceBar value={confidence.invoice_number} />
                 </div>
                 <input
                   id="rev-inv-num"
@@ -915,6 +950,18 @@ export function InvoiceReviewPage() {
                     }}
                     placeholder="e.g., 42850.00"
                     className="input-base font-mono tabular flex-1"
+                  />
+                  <input
+                    type="text"
+                    aria-label="Invoice currency"
+                    disabled={fieldsDisabled}
+                    value={currency}
+                    onChange={(e) => {
+                      setCurrency(e.target.value.toUpperCase());
+                      setDirty(true);
+                    }}
+                    placeholder="USD"
+                    className="input-base font-mono w-16 text-center"
                   />
                   <input
                     type="text"
@@ -1101,7 +1148,11 @@ export function InvoiceReviewPage() {
                 className="btn-primary"
               >
                 <Zap className="h-3.5 w-3.5" strokeWidth={1.8} />
-                {approveMutation.isPending ? 'Approving…' : 'Approve & Prepare XDR'}
+                {approveMutation.isPending
+                  ? 'Approving…'
+                  : canPayRole
+                    ? 'Approve & Prepare XDR'
+                    : 'Approve Invoice'}
               </button>
             </>
           )}
@@ -1112,6 +1163,7 @@ export function InvoiceReviewPage() {
               onClick={() => {
                 setPayModalError(null);
                 setAccountCheck(null);
+                setPrepareIdempotencyKey(createIdempotencyKey('pay-prepare'));
                 setPayModalOpen(true);
               }}
               disabled={!canPayRole}
@@ -1216,6 +1268,7 @@ export function InvoiceReviewPage() {
               onChange={(e) => {
                 setSourceWallet(e.target.value.trim());
                 setAccountCheck(null);
+                setPrepareIdempotencyKey(createIdempotencyKey('pay-prepare'));
               }}
               placeholder="G… (Never paste a secret key S…)"
               className="input-base font-mono text-[12.5px]"
@@ -1272,7 +1325,16 @@ export function InvoiceReviewPage() {
             </button>
             <button
               type="button"
-              disabled={!isStellarPublicKey(sourceWallet) || preparePaymentMutation.isPending}
+              disabled={
+                !isStellarPublicKey(sourceWallet) ||
+                accountCheck?.ready !== true ||
+                preparePaymentMutation.isPending
+              }
+              title={
+                accountCheck?.ready !== true
+                  ? 'Run "Check Accounts & Trustlines" and resolve any issues before preparing XDR.'
+                  : undefined
+              }
               onClick={() => preparePaymentMutation.mutate()}
               className="btn-primary"
             >

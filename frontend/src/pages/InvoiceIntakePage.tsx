@@ -108,17 +108,27 @@ export function InvoiceIntakePage() {
         currency: 'USD',
       });
       await api.invoices.uploadDocument(draft.id, selectedFile);
+      let extractErrorMessage: string | null = null;
       if (runExtractAfter) {
         try {
           await api.invoices.extract(draft.id);
-        } catch {
-          // Extraction failure is recorded traceably by the backend; open review screen to show warning
+        } catch (err) {
+          extractErrorMessage =
+            err instanceof Error
+              ? err.message
+              : 'Automatic AI extraction failed. Retry extraction or fill fields manually.';
         }
       }
-      return draft;
+      return { created: draft, extractErrorMessage };
     },
-    onSuccess: (created) => {
-      navigate(`/invoices/${created.id}`);
+    onSuccess: ({ created, extractErrorMessage }) => {
+      if (extractErrorMessage) {
+        navigate(`/invoices/${created.id}?extractError=1`, {
+          state: { extractErrorMessage },
+        });
+      } else {
+        navigate(`/invoices/${created.id}`);
+      }
     },
     onError: (err) => setSubmitError(err),
   });

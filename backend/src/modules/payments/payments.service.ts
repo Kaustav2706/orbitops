@@ -698,10 +698,13 @@ export async function submitPreparedPayment(
         },
       });
       assertValidInvoiceTransition(payment.invoice.status, InvoiceStatus.SUBMITTED);
-      await tx.invoice.updateMany({
-        where: { id: payment.invoiceId, workspaceId },
+      const invUpdate = await tx.invoice.updateMany({
+        where: { id: payment.invoiceId, workspaceId, status: payment.invoice.status },
         data: { status: InvoiceStatus.SUBMITTED, version: { increment: 1 } },
       });
+      if (invUpdate.count === 0) {
+        throw new ConflictError('Invoice status changed concurrently during payment submission', 'CONFLICT');
+      }
       await recordAuditEvent(tx, {
         workspaceId,
         actorId,
@@ -790,7 +793,7 @@ export async function submitPreparedPayment(
           },
         });
         await tx.invoice.updateMany({
-          where: { id: payment.invoiceId, workspaceId },
+          where: { id: payment.invoiceId, workspaceId, status: payment.invoice.status },
           data: { status: InvoiceStatus.CONFIRMED, version: { increment: 1 } },
         });
         await recordAuditEvent(tx, {
@@ -827,7 +830,7 @@ export async function submitPreparedPayment(
       },
     });
     await tx.invoice.updateMany({
-      where: { id: payment.invoiceId, workspaceId },
+      where: { id: payment.invoiceId, workspaceId, status: payment.invoice.status },
       data: { status: InvoiceStatus.RECONCILIATION_REQUIRED, version: { increment: 1 } },
     });
     await recordAuditEvent(tx, {
@@ -914,7 +917,7 @@ export async function verifyPaymentSettlement(
         if (payment.invoice.status === InvoiceStatus.PAYMENT_PREPARED) {
           assertValidInvoiceTransition(payment.invoice.status, InvoiceStatus.APPROVED);
           await tx.invoice.updateMany({
-            where: { id: payment.invoiceId, workspaceId },
+            where: { id: payment.invoiceId, workspaceId, status: InvoiceStatus.PAYMENT_PREPARED },
             data: { status: InvoiceStatus.APPROVED, version: { increment: 1 } },
           });
         }
@@ -965,7 +968,7 @@ export async function verifyPaymentSettlement(
       });
       assertValidInvoiceTransition(payment.invoice.status, InvoiceStatus.FAILED);
       await tx.invoice.updateMany({
-        where: { id: payment.invoiceId, workspaceId },
+        where: { id: payment.invoiceId, workspaceId, status: payment.invoice.status },
         data: { status: InvoiceStatus.FAILED, version: { increment: 1 } },
       });
       await recordAuditEvent(tx, {
@@ -1018,7 +1021,7 @@ export async function verifyPaymentSettlement(
       if (payment.invoice.status !== InvoiceStatus.RECONCILIATION_REQUIRED) {
         assertValidInvoiceTransition(payment.invoice.status, InvoiceStatus.RECONCILIATION_REQUIRED);
         await tx.invoice.updateMany({
-          where: { id: payment.invoiceId, workspaceId },
+          where: { id: payment.invoiceId, workspaceId, status: payment.invoice.status },
           data: { status: InvoiceStatus.RECONCILIATION_REQUIRED, version: { increment: 1 } },
         });
       }
@@ -1081,10 +1084,13 @@ export async function verifyPaymentSettlement(
     }
 
     assertValidInvoiceTransition(payment.invoice.status, InvoiceStatus.CONFIRMED);
-    await tx.invoice.updateMany({
-      where: { id: payment.invoiceId, workspaceId },
+    const invConfirmed = await tx.invoice.updateMany({
+      where: { id: payment.invoiceId, workspaceId, status: payment.invoice.status },
       data: { status: InvoiceStatus.CONFIRMED, version: { increment: 1 } },
     });
+    if (invConfirmed.count === 0) {
+      throw new ConflictError('Invoice status changed concurrently during confirmation', 'CONFLICT');
+    }
 
     await recordAuditEvent(tx, {
       workspaceId,

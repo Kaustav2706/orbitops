@@ -28,6 +28,7 @@ export function SettingsPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<WorkspaceRole>('REQUESTER');
   const [actionError, setActionError] = useState<unknown>(null);
+  const [inviteError, setInviteError] = useState<unknown>(null);
 
   const [wallet, setWallet] = useState<FreighterWalletState | null>(null);
   const [walletBusy, setWalletBusy] = useState(false);
@@ -60,11 +61,11 @@ export function SettingsPage() {
     onSuccess: async () => {
       setInviteOpen(false);
       setInviteEmail('');
-      setActionError(null);
+      setInviteError(null);
       await queryClient.invalidateQueries({ queryKey: ['workspace-members', wsId] });
       await queryClient.invalidateQueries({ queryKey: ['workspace-detail', wsId] });
     },
-    onError: (err) => setActionError(err),
+    onError: (err) => setInviteError(err),
   });
 
   const updateRoleMutation = useMutation({
@@ -90,16 +91,17 @@ export function SettingsPage() {
   const handleInviteSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!inviteEmail.includes('@')) {
-      setActionError(new Error('Enter a valid email address for an existing OrbitOps user.'));
+      setInviteError(new Error('Enter a valid email address for an existing OrbitOps user.'));
       return;
     }
+    setInviteError(null);
     addMemberMutation.mutate();
   };
 
   const handleConnectWallet = async () => {
     setWalletBusy(true);
     try {
-      const next = await connectFreighterWallet();
+      const next = await connectFreighterWallet(stellarConfigQuery.data?.networkPassphrase);
       setWallet(next);
     } finally {
       setWalletBusy(false);
@@ -116,7 +118,14 @@ export function SettingsPage() {
           </p>
         </div>
         {isAdmin && (
-          <button type="button" onClick={() => setInviteOpen(true)} className="btn-primary">
+          <button
+            type="button"
+            onClick={() => {
+              setInviteError(null);
+              setInviteOpen(true);
+            }}
+            className="btn-primary"
+          >
             <UserPlus className="h-3.5 w-3.5" strokeWidth={1.7} />
             Add Member
           </button>
@@ -328,11 +337,11 @@ export function SettingsPage() {
         subtitle="Add an existing registered OrbitOps user by email address."
         onClose={() => {
           setInviteOpen(false);
-          setActionError(null);
+          setInviteError(null);
         }}
       >
         <form onSubmit={handleInviteSubmit} className="space-y-4">
-          {actionError !== null && <ErrorBanner error={actionError} />}
+          {inviteError !== null && <ErrorBanner error={inviteError} />}
           <div>
             <label htmlFor="member-email" className="label-xs mb-1.5 block">
               User Email

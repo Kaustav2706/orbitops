@@ -290,6 +290,9 @@ export async function getInvoiceTraceabilityHistory(
     fileSizeBytes: record.fileSizeBytes,
     lineItems: record.lineItems,
     status: record.status,
+    policyStatus: record.policyStatus,
+    policyReason: record.policyReason,
+    version: record.version,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     vendor: record.vendor

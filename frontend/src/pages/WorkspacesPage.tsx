@@ -33,8 +33,8 @@ export function WorkspacesPage() {
       setWsName('');
       setCreateError(null);
       await queryClient.invalidateQueries({ queryKey: ['workspaces', user?.id] });
-      await refreshSession();
-      selectWorkspace(created.id);
+      const refreshed = await refreshSession();
+      selectWorkspace(created.id, refreshed);
       navigate('/');
     },
     onError: (err) => setCreateError(err),

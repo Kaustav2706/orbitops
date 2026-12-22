@@ -1,13 +1,26 @@
 # OrbitOps — Current State
 
-- **Active Phase:** Milestone 8 (Final Backend Hardening, Security, Testing, OpenAPI & Handover) — **Passed** (All M1–M8 Backend Milestones Complete)
-- **Milestone 8 Implementation & Verification Results (2026-12-18):**
-  - Conducted complete M1–M8 project, security, schema, performance, dependency, and deployment audit; hardened `logger.ts` (expanded secret/XDR redaction), `app.ts` (`trust proxy`, `X-Request-Id` response correlation), `server.ts` (request/keep-alive timeouts & forced shutdown guard), `payment-confirmation.job.ts` (active-set retry map pruning), and bounded all legacy list `findMany` queries (`take: 200`).
-  - Built OpenAPI 3.1.0 documentation (`src/docs/openapi.ts`, `openapi.paths.ts`, `openapi.schemas.ts`) serving `GET /api/docs.json` / `GET /api/docs/openapi.json` and interactive Swagger UI at `GET /api/docs/` across all 36 backend paths without exposing secrets.
-  - Authored complete 7-file backend handover package in `docs/handover/` (`BACKEND_ARCHITECTURE.md`, `API_INTEGRATION_GUIDE.md`, `STELLAR_INTEGRATION_CONTRACT.md`, `DATABASE_SCHEMA_GUIDE.md`, `ENVIRONMENT_SETUP.md`, `RUNBOOK.md`, `KNOWN_LIMITATIONS.md`) and updated `backend/README.md`.
-  - Ran `pnpm audit --prod` (reported 9 upstream high advisories across `toml`, `effect`, `zod`, `deepmerge-ts` — documented transparently in `docs/handover/KNOWN_LIMITATIONS.md`).
-  - Verified `prisma migrate status` (6 migrations up to date), `typecheck`, `lint`, `format:check`, `build`, `vitest run` (**16 files, 71/71 tests passed** including `tests/integration/openapi-hardening.test.ts`), `ai-service` `pytest -v` (**5/5 passed**), live built server probe (`HEALTH_STATUS=ok`, `DB=up`, `OPENAPI=3.1.0`, `PATH_COUNT=36`, `SWAGGER_HTML_HAS_UI=True`), `test:testnet` (**1 passed | 1 skipped (2)**), `.gitignore` protection of `.env`, and zero hardcoded business data/secrets.
+- **Active Phase:** Phase 09 (Frontend & End-to-End System Integration) — **Verified (Code + Unit + Integration + Build)**
+- **Phase 09 Integration Summary (2026-12-22):**
+  - Generated full 7-document GSD codebase map in `.planning/codebase/` (stamped at commit `3a010338`, `SECRETS_FOUND=false`).
+  - Authored `.planning/phases/09-system-integration/SPEC.md` and `PLAN.md`.
+  - Applied Wave 1 backend/OpenAPI fixes across 11 files (`app.ts`, `vendors.service.ts`, `invoices.service.ts`, `invoice-history.service.ts`, `invoice-extraction.service.ts`, `policies.service.ts`, `payments.controller.ts`, `payments.service.ts`, `openapi.schemas.ts`, `openapi.paths.ts`, `openapi-hardening.test.ts`).
+  - Applied Wave 2 frontend integration & bug fixes across 11 files (`types/api.ts`, `lib/freighter.ts`, `lib/api.ts`, `context/AuthContext.tsx`, `WorkspacesPage.tsx`, `AuditTrailPage.tsx`, `DashboardPage.tsx`, `PaymentExecutionPage.tsx`, `InvoiceReviewPage.tsx`, `SettingsPage.tsx`, `InvoiceIntakePage.tsx`).
+  - Installed `backend/` (`pnpm@10.6.5`, 399 packages, Prisma Client v6.19.3) and `frontend/` (`npm ci`, 146 packages). Created `orbitops_test` on local PostgreSQL 18 and applied all 6 Prisma migrations.
+  - **Verification Results (2026-12-22):**
+    - `backend/` `tsc --noEmit`: **PASS (`0`)**
+    - `backend/` `eslint .`: **PASS (`0`)**
+    - `backend/` `tsc -p tsconfig.build.json`: **PASS (`0`)**
+    - `backend/` `vitest run` (against local PostgreSQL 18 `orbitops_test`): **16/16 files, 71/71 tests PASSED** (9.92s)
+    - `frontend/` `tsc --noEmit`: **PASS (`0`)**
+    - `frontend/` `tsc -b && vite build`: **PASS (`0`, 8.36s)**
+    - `ai-service/` `pytest ai-service/tests -v`: **5/5 PASSED** (5.08s)
+    - Live 3-service E2E smoke test (`ai-service` `:8000` + `backend` `:4000` + `frontend` `:5173` + PostgreSQL 18 `orbitops`): **14/14 PASSED** (CORS `exposedHeaders`, OpenAPI 3.1, auth DTOs, vendor wallet search, PDF upload/download `Content-Disposition`, live Node→FastAPI `pymupdf` extraction, `GET /evaluation` `200 null`, `policyStatus` on list, no-self-approval RBAC, `Idempotency-Key` mismatch `400`, audit RBAC `403`/`200` with 8 events).
+    - Local gitignored `.env` files configured for `backend/`, `frontend/`, and `ai-service/`; `orbitops` dev DB created and migrated (6/6 migrations).
+  - Updated `docs/handover/KNOWN_LIMITATIONS.md` and `.planning/FREIGHTER-INTEGRATION-CONTRACT.md` to reflect the merged frontend and Phase 09 changes.
 - **Outstanding Limitations (Documented in `docs/handover/KNOWN_LIMITATIONS.md`):**
   - Full live funded Testnet `USDC` transfer (`test:testnet` test #2) remains skipped without `STELLAR_TESTNET_SOURCE_SECRET` funded via `https://faucet.circle.com/`.
-  - Frontend React UI & browser Freighter extension wiring are outside backend scope and handed over via `docs/handover/` and `.planning/FREIGHTER-INTEGRATION-CONTRACT.md`.
-- **Next Phase:** Frontend & End-to-End System Integration (handover ready).
+  - Live Chromium Freighter extension E2E signing and frontend automated test tooling remain pending.
+  - Note: `@stellar/freighter-api@3.1.0` reports deprecation in favor of `@stellar/varial-sdk` during `npm ci`.
+  - Deferred Wave 4 items listed in `.planning/phases/09-system-integration/SPEC.md` (admin `RECONCILIATION_REQUIRED` resolution endpoint, `gstin` DB column, cookie/refresh auth, Redis/S3 scaling, pagination, `demoData.ts` dynamic import).
+- **Next Step:** Configure local `.env` files (`backend/.env`, `frontend/.env`, `ai-service/.env`) and dev DB (`orbitops`) for live browser + Freighter E2E testing, or start Wave 4 hardening items.

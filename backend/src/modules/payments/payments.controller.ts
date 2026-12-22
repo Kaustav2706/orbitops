@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { ForbiddenError, UnauthorizedError } from '../../utils/errors.js';
+import { BadRequestError, ForbiddenError, UnauthorizedError } from '../../utils/errors.js';
 import { sendSuccess } from '../../utils/response.js';
 import type {
   ListPaymentsQuery,
@@ -45,6 +45,15 @@ export async function preparePaymentHandler(req: Request, res: Response): Promis
   const normalizedHeaderKey =
     typeof headerKey === 'string' && headerKey.trim().length > 0 ? headerKey.trim() : undefined;
 
+  if (body.idempotencyKey && normalizedHeaderKey && body.idempotencyKey !== normalizedHeaderKey) {
+    throw new BadRequestError(
+      'Body idempotencyKey does not match Idempotency-Key header',
+      'IDEMPOTENCY_KEY_MISMATCH',
+    );
+  }
+
+  const idempotencyKey = body.idempotencyKey ?? normalizedHeaderKey;
+
   const result = await prepareInvoicePayment(
     req.workspace.id,
     invoiceId,
@@ -52,9 +61,7 @@ export async function preparePaymentHandler(req: Request, res: Response): Promis
     req.workspace.role,
     {
       sourceWallet: body.sourceWallet,
-      ...((body.idempotencyKey ?? normalizedHeaderKey)
-        ? { idempotencyKey: body.idempotencyKey ?? normalizedHeaderKey }
-        : {}),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     },
   );
 

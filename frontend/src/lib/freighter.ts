@@ -5,8 +5,19 @@ import {
   requestAccess,
   signTransaction,
 } from '@stellar/freighter-api';
+import { isStellarPublicKey } from './format';
 
 export const EXPECTED_TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
+
+function isValidTestnetResponse(
+  network: string | null | undefined,
+  networkPassphrase: string | null | undefined,
+  expectedPassphrase: string,
+): boolean {
+  const normalizedNet = (network ?? '').trim().toUpperCase();
+  const networkMatches = normalizedNet.length === 0 || normalizedNet === 'TESTNET';
+  return networkPassphrase === expectedPassphrase && networkMatches;
+}
 
 export interface FreighterWalletState {
   installed: boolean;
@@ -18,7 +29,9 @@ export interface FreighterWalletState {
   error: string | null;
 }
 
-export async function detectFreighterWallet(): Promise<FreighterWalletState> {
+export async function detectFreighterWallet(
+  expectedPassphrase = EXPECTED_TESTNET_PASSPHRASE,
+): Promise<FreighterWalletState> {
   try {
     const conn = await isConnected();
     if (!conn.isConnected) {
@@ -35,7 +48,8 @@ export async function detectFreighterWallet(): Promise<FreighterWalletState> {
 
     const addrRes = await getAddress();
     const netRes = await getNetworkDetails();
-    const address = addrRes.address && addrRes.address.length > 0 ? addrRes.address : null;
+    const rawAddress = addrRes.address && addrRes.address.length > 0 ? addrRes.address : null;
+    const address = rawAddress && isStellarPublicKey(rawAddress) ? rawAddress : null;
     const networkPassphrase = netRes.networkPassphrase || null;
 
     return {
@@ -44,8 +58,11 @@ export async function detectFreighterWallet(): Promise<FreighterWalletState> {
       address,
       network: netRes.network || null,
       networkPassphrase,
-      isTestnet: networkPassphrase === EXPECTED_TESTNET_PASSPHRASE,
-      error: addrRes.error || netRes.error || null,
+      isTestnet: isValidTestnetResponse(netRes.network, networkPassphrase, expectedPassphrase),
+      error:
+        addrRes.error ||
+        netRes.error ||
+        (rawAddress && !address ? 'Freighter returned an invalid Stellar public key.' : null),
     };
   } catch (err) {
     return {
@@ -60,7 +77,9 @@ export async function detectFreighterWallet(): Promise<FreighterWalletState> {
   }
 }
 
-export async function connectFreighterWallet(): Promise<FreighterWalletState> {
+export async function connectFreighterWallet(
+  expectedPassphrase = EXPECTED_TESTNET_PASSPHRASE,
+): Promise<FreighterWalletState> {
   const conn = await isConnected();
   if (!conn.isConnected) {
     return {
@@ -87,9 +106,21 @@ export async function connectFreighterWallet(): Promise<FreighterWalletState> {
     };
   }
 
+  if (!isStellarPublicKey(access.address)) {
+    return {
+      installed: true,
+      connected: false,
+      address: null,
+      network: null,
+      networkPassphrase: null,
+      isTestnet: false,
+      error: 'Freighter returned an invalid Stellar public key format.',
+    };
+  }
+
   const netRes = await getNetworkDetails();
   const networkPassphrase = netRes.networkPassphrase || null;
-  const isTestnet = networkPassphrase === EXPECTED_TESTNET_PASSPHRASE;
+  const isTestnet = isValidTestnetResponse(netRes.network, networkPassphrase, expectedPassphrase);
 
   return {
     installed: true,
@@ -98,9 +129,11 @@ export async function connectFreighterWallet(): Promise<FreighterWalletState> {
     network: netRes.network || null,
     networkPassphrase,
     isTestnet,
-    error: isTestnet
-      ? null
-      : `Wrong network detected (${netRes.network || 'unknown'}). Switch Freighter to Stellar Testnet.`,
+    error: netRes.error
+      ? netRes.error
+      : isTestnet
+        ? null
+        : `Wrong network detected (${netRes.network || 'unknown'}). Switch Freighter to Stellar Testnet.`,
   };
 }
 
@@ -108,37 +141,62 @@ export interface SignPreparedXdrParams {
   unsignedXdr: string;
   networkPassphrase: string;
   expectedSourceWallet: string;
+  expectedPassphrase?: string;
+  skipReconnect?: boolean;
 }
 
 export async function signPreparedXdrWithFreighter(
   params: SignPreparedXdrParams,
 ): Promise<{ signedXdr: string; signerAddress: string }> {
-  const { unsignedXdr, networkPassphrase, expectedSourceWallet } = params;
+  const {
+    unsignedXdr,
+    networkPassphrase,
+    expectedSourceWallet,
+    expectedPassphrase = EXPECTED_TESTNET_PASSPHRASE,
+    skipReconnect = false,
+  } = params;
 
-  if (networkPassphrase !== EXPECTED_TESTNET_PASSPHRASE) {
+  if (networkPassphrase !== expectedPassphrase) {
     throw new Error('Refusing to sign non-Testnet transaction passphrase.');
   }
 
-  const conn = await isConnected();
-  if (!conn.isConnected) {
-    throw new Error('Freighter wallet extension not detected. Install Freighter to sign locally.');
+  let activeAddress: string;
+  if (skipReconnect) {
+    const addrRes = await getAddress();
+    if (addrRes.error || !addrRes.address) {
+      throw new Error(addrRes.error || 'Unable to verify active Freighter account.');
+    }
+    activeAddress = addrRes.address;
+  } else {
+    const conn = await isConnected();
+    if (!conn.isConnected) {
+      throw new Error('Freighter wallet extension not detected. Install Freighter to sign locally.');
+    }
+
+    const access = await requestAccess();
+    if (access.error || !access.address) {
+      throw new Error(access.error || 'Freighter access was denied.');
+    }
+    activeAddress = access.address;
   }
 
-  const access = await requestAccess();
-  if (access.error || !access.address) {
-    throw new Error(access.error || 'Freighter access was denied.');
+  if (!isStellarPublicKey(activeAddress)) {
+    throw new Error('Active Freighter account is not a valid Stellar public key.');
   }
 
   const netRes = await getNetworkDetails();
-  if (netRes.networkPassphrase !== EXPECTED_TESTNET_PASSPHRASE) {
+  if (
+    netRes.error ||
+    !isValidTestnetResponse(netRes.network, netRes.networkPassphrase, expectedPassphrase)
+  ) {
     throw new Error(
       `Freighter is connected to "${netRes.network || 'unknown'}". Switch to Stellar Testnet before signing.`,
     );
   }
 
-  if (access.address !== expectedSourceWallet) {
+  if (activeAddress !== expectedSourceWallet) {
     throw new Error(
-      `Active Freighter wallet (${access.address.slice(0, 6)}…${access.address.slice(-4)}) does not match prepared source wallet (${expectedSourceWallet.slice(0, 6)}…${expectedSourceWallet.slice(-4)}).`,
+      `Active Freighter wallet (${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}) does not match prepared source wallet (${expectedSourceWallet.slice(0, 6)}…${expectedSourceWallet.slice(-4)}).`,
     );
   }
 
@@ -153,6 +211,6 @@ export async function signPreparedXdrWithFreighter(
 
   return {
     signedXdr: signed.signedTxXdr,
-    signerAddress: signed.signerAddress || access.address,
+    signerAddress: signed.signerAddress || activeAddress,
   };
 }

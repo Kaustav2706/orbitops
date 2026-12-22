@@ -13,7 +13,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge } from '../components/Badge';
 import { CopyButton } from '../components/CopyButton';
@@ -80,10 +80,21 @@ export function PaymentExecutionPage() {
   const [signingStep, setSigningStep] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const verifyAttemptsRef = useRef(0);
+
+  const stellarConfigQuery = useQuery({
+    queryKey: ['stellar-config'],
+    queryFn: () => api.stellar.config(),
+    staleTime: 5 * 60_000,
+  });
+
+  const expectedPassphrase = stellarConfigQuery.data?.networkPassphrase;
+  const txTimeoutSeconds = stellarConfigQuery.data?.txTimeoutSeconds ?? 180;
+  const maxVerifyAttempts = Math.max(12, Math.ceil(txTimeoutSeconds / 5));
 
   useEffect(() => {
-    void detectFreighterWallet().then(setWallet);
-  }, []);
+    void detectFreighterWallet(expectedPassphrase).then(setWallet);
+  }, [expectedPassphrase]);
 
   const paymentQuery = useQuery({
     queryKey: ['payment', activeWorkspace?.id, paymentId],
@@ -91,7 +102,9 @@ export function PaymentExecutionPage() {
     enabled: Boolean(activeWorkspace && paymentId),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      if (status === 'SUBMITTED' || status === 'SUBMISSION_PENDING' || status === 'RECONCILIATION_REQUIRED') {
+      // Only poll GET /payments/:id while submission is in flight;
+      // SUBMITTED / RECONCILIATION_REQUIRED are polled exclusively via verifyQuery to avoid double-polling & 429s.
+      if (status === 'SUBMISSION_PENDING') {
         return 4_000;
       }
       return false;
@@ -103,18 +116,32 @@ export function PaymentExecutionPage() {
   // Poll Horizon verification endpoint when payment is SUBMITTED (never auto-confirms locally!)
   const verifyQuery = useQuery({
     queryKey: ['payment-verify', activeWorkspace?.id, paymentId],
-    queryFn: () => api.payments.verify(paymentId),
+    queryFn: () => {
+      verifyAttemptsRef.current += 1;
+      return api.payments.verify(paymentId);
+    },
     enabled:
       Boolean(activeWorkspace && paymentId) &&
       (payment?.status === 'SUBMITTED' || payment?.status === 'RECONCILIATION_REQUIRED'),
-    refetchInterval: 4_500,
+    refetchInterval: (query) => {
+      const status = query.state.data?.payment.status ?? payment?.status;
+      if (status === 'CONFIRMED' || status === 'FAILED' || status === 'EXPIRED') {
+        return false;
+      }
+      if (verifyAttemptsRef.current >= maxVerifyAttempts) {
+        return false;
+      }
+      return 5_000;
+    },
     retry: 1,
   });
 
-  // Sync updated payment status back into cache when verify promotes it
+  // Sync updated payment directly into cache to avoid redundant GET /payments/:id fetches
   useEffect(() => {
-    if (verifyQuery.data?.payment && payment && verifyQuery.data.payment.status !== payment.status) {
-      void queryClient.invalidateQueries({ queryKey: ['payment', activeWorkspace?.id, paymentId] });
+    const verifiedPayment = verifyQuery.data?.payment;
+    if (!verifiedPayment || !payment) return;
+    if (verifiedPayment.status !== payment.status) {
+      queryClient.setQueryData(['payment', activeWorkspace?.id, paymentId], verifiedPayment);
       void queryClient.invalidateQueries({ queryKey: ['payment-receipt', activeWorkspace?.id, paymentId] });
       void queryClient.invalidateQueries({ queryKey: ['invoice-history', activeWorkspace?.id, payment.invoiceId] });
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
@@ -164,12 +191,18 @@ export function PaymentExecutionPage() {
     setActionNotice(null);
     setSigningStep('Connecting Freighter wallet…');
     try {
+      if (payment.expiresAt && Date.now() >= new Date(payment.expiresAt).getTime()) {
+        throw new Error(
+          'Prepared transaction XDR has expired. Re-prepare the payment from the invoice review screen before signing.',
+        );
+      }
+
       let signedXdr: string;
       if (IS_DEMO_MODE) {
         setSigningStep('Demo mode: simulating local Freighter signature…');
         signedXdr = `${payment.unsignedXdr}-demo-signed`;
       } else {
-        const nextWallet = await connectFreighterWallet();
+        const nextWallet = await connectFreighterWallet(expectedPassphrase);
         setWallet(nextWallet);
         if (!nextWallet.connected) {
           throw new Error(nextWallet.error || 'Connect your Freighter wallet to sign.');
@@ -183,9 +216,13 @@ export function PaymentExecutionPage() {
           unsignedXdr: payment.unsignedXdr,
           networkPassphrase: payment.networkPassphrase,
           expectedSourceWallet: payment.sourceWallet,
+          expectedPassphrase,
+          skipReconnect: true,
         });
         signedXdr = res.signedXdr;
       }
+
+      verifyAttemptsRef.current = 0;
 
       setSigningStep('Validating signature & submitting to Horizon Testnet…');
       const submitted = await api.payments.submit(payment.id, signedXdr);

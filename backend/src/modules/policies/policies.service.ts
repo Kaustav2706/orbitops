@@ -456,7 +456,7 @@ export async function evaluateInvoiceByPolicy(
 export async function getLatestInvoiceEvaluation(
   workspaceId: string,
   invoiceId: string,
-): Promise<PolicyEvaluationRecordDto> {
+): Promise<PolicyEvaluationRecordDto | null> {
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, workspaceId },
     select: { id: true, updatedAt: true },
@@ -472,10 +472,7 @@ export async function getLatestInvoiceEvaluation(
   });
 
   if (!latest) {
-    throw new NotFoundError(
-      'No policy evaluation recorded for this invoice',
-      'EVALUATION_NOT_FOUND',
-    );
+    return null;
   }
 
   const currentPolicy = await ensureWorkspacePolicy(prisma, workspaceId);

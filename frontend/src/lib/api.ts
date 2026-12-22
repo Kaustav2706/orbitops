@@ -43,6 +43,12 @@ export const API_BASE_URL = (
 
 export const API_DOCS_URL = `${API_BASE_URL}/api/docs`;
 
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -187,7 +193,11 @@ async function requestJson<T>(path: string, options: RequestOptions = {}): Promi
   }
 
   if (!res.ok) {
-    throw await parseErrorResponse(res, requestId);
+    const err = await parseErrorResponse(res, requestId);
+    if (err.status === 401 && !options.skipAuth && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+    throw err;
   }
 
   const envelope = (await res.json()) as ApiSuccessEnvelope<T>;
@@ -221,7 +231,11 @@ async function requestBlob(path: string, options: RequestOptions = {}): Promise<
   }
 
   if (!res.ok) {
-    throw await parseErrorResponse(res, requestId);
+    const err = await parseErrorResponse(res, requestId);
+    if (err.status === 401 && !options.skipAuth && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+    throw err;
   }
 
   const contentType = res.headers.get('content-type') || 'application/octet-stream';

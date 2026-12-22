@@ -1,4 +1,4 @@
-import { InvoiceStatus, Prisma, WorkspaceRole } from '@prisma/client';
+import { InvoiceStatus, Prisma, WorkspaceRole, type PolicyDecision } from '@prisma/client';
 import { prisma } from '../../config/database.js';
 import {
   deletePrivateFileIfExists,
@@ -56,6 +56,8 @@ export interface InvoiceDto {
   fileSizeBytes: number | null;
   lineItems: unknown;
   status: InvoiceStatus;
+  policyStatus: PolicyDecision | null;
+  policyReason: string | null;
   createdAt: Date;
   updatedAt: Date;
   vendor: {
@@ -87,6 +89,9 @@ export const invoiceSelect = {
   fileSizeBytes: true,
   lineItems: true,
   status: true,
+  policyStatus: true,
+  policyReason: true,
+  version: true,
   createdAt: true,
   updatedAt: true,
   vendor: {
@@ -127,6 +132,8 @@ export function toInvoiceDto(record: SelectedInvoice): InvoiceDto {
     fileSizeBytes: record.fileSizeBytes,
     lineItems: record.lineItems,
     status: record.status,
+    policyStatus: record.policyStatus,
+    policyReason: record.policyReason,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     vendor: record.vendor,

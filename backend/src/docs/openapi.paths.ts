@@ -267,8 +267,8 @@ export const openApiPaths: Record<string, Record<string, unknown>> = {
       },
       responses: {
         '200': jsonResponse('Member role updated', successEnvelope({ type: 'object' })),
+        '400': jsonResponse('Last admin protection (LAST_ADMIN_REQUIRED)', errorRef),
         '403': stdErrors['403'],
-        '409': jsonResponse('Last admin protection', errorRef),
       },
     },
     delete: {
@@ -291,8 +291,8 @@ export const openApiPaths: Record<string, Record<string, unknown>> = {
       ],
       responses: {
         '200': jsonResponse('Member removed', successEnvelope({ type: 'object' })),
+        '400': jsonResponse('Last admin protection (LAST_ADMIN_REQUIRED)', errorRef),
         '403': stdErrors['403'],
-        '409': jsonResponse('Last admin protection', errorRef),
       },
     },
   },
@@ -744,7 +744,10 @@ export const openApiPaths: Record<string, Record<string, unknown>> = {
         { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
       ],
       responses: {
-        '200': jsonResponse('Latest evaluation', successEnvelope({ type: 'object' })),
+        '200': jsonResponse(
+          'Latest evaluation (or null when invoice has not been evaluated yet)',
+          successEnvelope({ type: 'object', nullable: true }),
+        ),
         '404': stdErrors['404'],
       },
     },

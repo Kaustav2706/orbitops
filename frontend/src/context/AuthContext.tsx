@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
 import {
   clearSessionStorage,
   getStoredToken,
@@ -45,8 +45,8 @@ interface AuthContextValue {
     workspaceName?: string;
   }) => Promise<ActiveWorkspace[]>;
   logout: () => void;
-  selectWorkspace: (workspaceId: string) => void;
-  refreshSession: () => Promise<void>;
+  selectWorkspace: (workspaceId: string, overrideWorkspaces?: ActiveWorkspace[]) => void;
+  refreshSession: () => Promise<ActiveWorkspace[]>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -92,14 +92,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const refreshSession = useCallback(async () => {
+  const refreshSession = useCallback(async (): Promise<ActiveWorkspace[]> => {
     const existingToken = getStoredToken();
     if (!existingToken) {
       setUser(null);
       setWorkspaces([]);
       setActiveWorkspaceId(null);
       setIsLoading(false);
-      return;
+      return [];
     }
 
     setIsLoading(true);
@@ -110,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(me.user);
       const normalized = normalizeAuthWorkspaces(me.workspaces);
       applySessionWorkspaces(normalized, true);
+      return normalized;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         clearSessionStorage();
@@ -122,6 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           err instanceof Error ? err.message : 'Unable to verify session with backend API.',
         );
       }
+      return [];
     } finally {
       setIsLoading(false);
     }
@@ -192,9 +194,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
   }, [queryClient]);
 
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      clearSessionStorage();
+      setToken(null);
+      setUser(null);
+      setWorkspaces([]);
+      setActiveWorkspaceId(null);
+      setAuthError('Your session expired. Please sign in again.');
+      queryClient.clear();
+    });
+    return () => {
+      setUnauthorizedHandler(null);
+    };
+  }, [queryClient]);
+
   const selectWorkspace = useCallback(
-    (workspaceId: string) => {
-      const found = workspaces.find((w) => w.id === workspaceId);
+    (workspaceId: string, overrideWorkspaces?: ActiveWorkspace[]) => {
+      const list = overrideWorkspaces ?? workspaces;
+      const found = list.find((w) => w.id === workspaceId);
       if (!found) return;
       setActiveWorkspaceId(found.id);
       setStoredWorkspaceId(found.id);
