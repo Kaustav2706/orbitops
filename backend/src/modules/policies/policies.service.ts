@@ -396,6 +396,11 @@ export async function evaluateInvoiceByPolicy(
       );
     }
 
+    const updatedInvoice = await tx.invoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+      select: { updatedAt: true },
+    });
+
     const record = await tx.policyEvaluation.create({
       data: {
         workspaceId,
@@ -410,7 +415,8 @@ export async function evaluateInvoiceByPolicy(
         invoiceAmount: invoice.amount,
         invoiceStatusBefore: invoice.status,
         invoiceStatusAfter: nextStatus,
-        evaluatedAt: evaluation.evaluatedAt,
+        // Match invoice.updatedAt from this transaction so immediate reads never report a false stale evaluation.
+        evaluatedAt: updatedInvoice.updatedAt,
       },
     });
 
@@ -453,13 +459,22 @@ export async function evaluateInvoiceByPolicy(
   });
 }
 
+const POST_EVALUATION_STATUSES: ReadonlySet<InvoiceStatus> = new Set([
+  InvoiceStatus.PENDING_APPROVAL,
+  InvoiceStatus.APPROVED,
+  InvoiceStatus.PAYMENT_PREPARED,
+  InvoiceStatus.SUBMITTED,
+  InvoiceStatus.RECONCILIATION_REQUIRED,
+  InvoiceStatus.CONFIRMED,
+]);
+
 export async function getLatestInvoiceEvaluation(
   workspaceId: string,
   invoiceId: string,
 ): Promise<PolicyEvaluationRecordDto | null> {
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, workspaceId },
-    select: { id: true, updatedAt: true },
+    select: { id: true, status: true, updatedAt: true },
   });
 
   if (!invoice) {
@@ -476,9 +491,12 @@ export async function getLatestInvoiceEvaluation(
   }
 
   const currentPolicy = await ensureWorkspacePolicy(prisma, workspaceId);
-  const isStale =
-    currentPolicy.version !== latest.policyVersion ||
+  const policyChanged = currentPolicy.version !== latest.policyVersion;
+  // Submit/approval/payment transitions bump invoice.updatedAt without editing invoice fields.
+  const invoiceEditedAfterEval =
+    !POST_EVALUATION_STATUSES.has(invoice.status) &&
     invoice.updatedAt.getTime() > latest.evaluatedAt.getTime();
+  const isStale = policyChanged || invoiceEditedAfterEval;
 
   return {
     id: latest.id,

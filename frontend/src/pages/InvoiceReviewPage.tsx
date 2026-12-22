@@ -930,16 +930,17 @@ export function InvoiceReviewPage() {
                 />
               </div>
 
-              <div>
+              <div className="sm:col-span-2">
                 <div className="mb-1 flex items-center justify-between gap-2">
                   <label htmlFor="rev-amount" className="label-xs">
-                    Total Amount (Decimal String)
+                    Total Amount / Currency / Asset
                   </label>
                   <ConfidenceBar value={confidence.total_amount} />
                 </div>
-                <div className="flex gap-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_5rem] gap-2">
                   <input
                     id="rev-amount"
+                    name="amount"
                     type="text"
                     inputMode="decimal"
                     disabled={fieldsDisabled}
@@ -949,9 +950,11 @@ export function InvoiceReviewPage() {
                       setDirty(true);
                     }}
                     placeholder="e.g., 42850.00"
-                    className="input-base font-mono tabular flex-1"
+                    className="input-base font-mono tabular min-w-0"
                   />
                   <input
+                    id="rev-currency"
+                    name="currency"
                     type="text"
                     aria-label="Invoice currency"
                     disabled={fieldsDisabled}
@@ -961,9 +964,11 @@ export function InvoiceReviewPage() {
                       setDirty(true);
                     }}
                     placeholder="USD"
-                    className="input-base font-mono w-16 text-center"
+                    className="input-base font-mono text-center"
                   />
                   <input
+                    id="rev-asset-code"
+                    name="assetCode"
                     type="text"
                     aria-label="Asset code"
                     disabled={fieldsDisabled}
@@ -972,12 +977,12 @@ export function InvoiceReviewPage() {
                       setAssetCode(e.target.value.toUpperCase());
                       setDirty(true);
                     }}
-                    className="input-base font-mono w-20 text-center"
+                    className="input-base font-mono text-center"
                   />
                 </div>
               </div>
 
-              <div>
+              <div className="sm:col-span-2">
                 <div className="mb-1 flex items-center justify-between gap-2">
                   <label htmlFor="rev-wallet" className="label-xs">
                     Stellar Destination Address
@@ -1033,7 +1038,9 @@ export function InvoiceReviewPage() {
               {evaluation?.isStale && (
                 <div className="mb-3 flex items-center gap-2 rounded-control border border-[#D99B26]/30 bg-[#D99B26]/10 px-3 py-2 text-[12px] text-[#E8B44B]">
                   <ShieldAlert className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                  Workspace policy changed after this evaluation (v{evaluation.policyVersion}). Re-evaluate before approving.
+                  {isEditable
+                    ? `Policy or invoice fields changed after this evaluation (v${evaluation.policyVersion}). Re-evaluate before submitting.`
+                    : `Workspace policy changed after this evaluation (v${evaluation.policyVersion}). Payment preparation will re-validate against the latest policy.`}
                 </div>
               )}
 
