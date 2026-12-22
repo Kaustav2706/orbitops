@@ -4,16 +4,24 @@ This document states honestly what is verified, what requires external credentia
 
 ---
 
-## 1. Live Testnet USDC Settlement Verification
-- **Status:** `tests/e2e/stellar-testnet.test.ts` executed live against `https://horizon-testnet.stellar.org` and Friendbot (`1 passed | 1 skipped`), verifying live Circle Testnet `USDC` asset presence (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`), live Friendbot XLM funding, real `ChangeTrust` ledger settlement, and real Horizon rejection (`REJECTED`) of an unfunded `USDC` transfer.
-- **Limitation:** The second E2E test in `tests/e2e/stellar-testnet.test.ts` (executing a real `USDC` payment through `POST /api/payments/:invoiceId/prepare` → external signature → `submit` → `verify` → PostgreSQL `CONFIRMED`) was skipped because Testnet Friendbot mints only XLM and no `STELLAR_TESTNET_SOURCE_SECRET` funded via `https://faucet.circle.com/` was provided in the environment. Full database + PostgreSQL + Horizon settlement logic IS verified with deterministic `StellarGateway` mocks (`tests/integration/payments-security.test.ts` and `tests/integration/audit-receipts.test.ts`).
+## 1. Live Testnet USDC Settlement Verification — **VERIFIED (2/2 PASSED)**
+- **Status (2026-12-22):** `tests/e2e/stellar-testnet.test.ts` executed live against `https://horizon-testnet.stellar.org` and Friendbot with **`2/2 passed`** (`33.71s`):
+  1. Verified official Circle Testnet `USDC` asset presence (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`), live Friendbot XLM funding, real `ChangeTrust` ledger settlement, and real Horizon rejection (`REJECTED`) of an unfunded `USDC` transfer.
+  2. Executed a full non-custodial **`1.0000000 USDC`** transfer through OrbitOps (`POST /api/payments/:invoiceId/prepare` → signature → `submit` → Horizon `verify` → PostgreSQL **`CONFIRMED`**):
+     - **Transaction Hash:** `baeaed67321ad1086d86bc927bfdc929409e6c06babe39b8a9f702b300172c95`
+     - **Ledger:** `6383303`
+     - **Source:** `GD7ABEHUDKPB4DZV2XKX7JOT2U5AM7GP2JG6PTJ5FC4ORDVJTBQT3ISC` (funded with `50.0000000` Circle Testnet `USDC` via live Stellar Testnet XLM/USDC pool swap, tx `a1668ee7798f6e30fe6248bbfb43654f9f26567cb15180b0a03ea526ae27f444`)
+     - **Destination:** `GBPCTX56AL4VEZFKL5RPZ4TB3CCT5D5HCYMFH4CHRF2IFK4GTPJPD2ZG`
+     - **Explorer:** https://stellar.expert/explorer/testnet/tx/baeaed67321ad1086d86bc927bfdc929409e6c06babe39b8a9f702b300172c95
+- **Faucet Note:** As of 2026-12-22, `https://faucet.circle.com/` did not list Stellar Testnet in its network selector; Testnet `USDC` can be obtained by swapping free Friendbot XLM via the live Stellar Testnet XLM/USDC liquidity pool (`pathPaymentStrictReceive`).
 
 ## 2. Stellar Network Locked to Testnet Only
 - `STELLAR_NETWORK` (`testnet`) and `STELLAR_NETWORK_PASSPHRASE` (`Test SDF Network ; September 2015`) are hard-restricted by Zod startup validation in `backend/src/config/env.ts`. Production Mainnet payments must NOT be enabled without separate key/trustline/monitoring/compliance sign-off.
 
 ## 3. Frontend & Browser Wallet UI Status
 - A React + Vite frontend exists in `frontend/` (merged in commit `3a01033`) and was aligned to backend & Freighter contracts in Phase 09 (`.planning/phases/09-system-integration/SPEC.md`).
-- **Remaining Limitation:** Freighter (`@stellar/freighter-api`) browser extension signing flows have not yet been exercised end-to-end inside a live Chromium extension runtime. `frontend/` also lacks automated unit/component/E2E test tooling (Vitest/Playwright/ESLint).
+- **Live Browser Verification (2026-12-22):** Chrome E2E verified **Varial Wallet** (rebranded Freighter) detection, Testnet passphrase validation (`Testnet Ready`), and the `Prepare Unsigned Stellar XDR` modal + live Horizon account/trustline pre-flight check (`INT-08` gate).
+- **Remaining Limitation:** Live extension **popup signing** in Varial Wallet was not completed due to an upstream Varial Testnet UI cache bug (`Activate your wallet` / `INSUFFICIENT FUNDS FOR FEE` despite `10,000 XLM` confirmed on Horizon). `frontend/` also lacks automated unit/component/E2E test tooling (Vitest/Playwright/ESLint), and `@stellar/freighter-api@3.1.0` should be migrated to `@stellar/varial-sdk`.
 
 ## 4. Storage, Rate Limiting & Worker Scaling
 - **Local File Storage (`STORAGE_DRIVER=local`):** Private invoice PDFs/images are saved on local disk under `UPLOAD_DIR`. Multi-instance horizontal scaling would require migrating to an S3-compatible private object store (`StorageDriver` abstraction).

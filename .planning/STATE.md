@@ -16,11 +16,15 @@
     - `frontend/` `tsc -b && vite build`: **PASS (`0`, 8.36s)**
     - `ai-service/` `pytest ai-service/tests -v`: **5/5 PASSED** (5.08s)
     - Live 3-service E2E smoke test (`ai-service` `:8000` + `backend` `:4000` + `frontend` `:5173` + PostgreSQL 18 `orbitops`): **14/14 PASSED** (CORS `exposedHeaders`, OpenAPI 3.1, auth DTOs, vendor wallet search, PDF upload/download `Content-Disposition`, live Node→FastAPI `pymupdf` extraction, `GET /evaluation` `200 null`, `policyStatus` on list, no-self-approval RBAC, `Idempotency-Key` mismatch `400`, audit RBAC `403`/`200` with 8 events).
+    - Live Chrome E2E & Varial Wallet (Freighter) check: **PASS** (0 console errors after commit `05b3953` fixed false `isStale: true`, favicon 404, and amount row layout; Varial connected cleanly as `Testnet Ready`; `Prepare Unsigned Stellar XDR` modal verified live Horizon account/trustline pre-flight gate).
+    - Live Stellar Testnet USDC E2E (`vitest run --config vitest.testnet.config.ts`): **2/2 PASSED** (`33.71s`) — confirmed **`1.0000000 USDC`** settlement on Stellar Testnet:
+      - `txHash`: `baeaed67321ad1086d86bc927bfdc929409e6c06babe39b8a9f702b300172c95` (ledger `6383303`)
+      - Explorer: `https://stellar.expert/explorer/testnet/tx/baeaed67321ad1086d86bc927bfdc929409e6c06babe39b8a9f702b300172c95`
     - Local gitignored `.env` files configured for `backend/`, `frontend/`, and `ai-service/`; `orbitops` dev DB created and migrated (6/6 migrations).
-  - Updated `docs/handover/KNOWN_LIMITATIONS.md` and `.planning/FREIGHTER-INTEGRATION-CONTRACT.md` to reflect the merged frontend and Phase 09 changes.
+  - Updated `docs/handover/KNOWN_LIMITATIONS.md` and `.planning/FREIGHTER-INTEGRATION-CONTRACT.md` to reflect the merged frontend, Phase 09 changes, and live Testnet USDC settlement proof.
 - **Outstanding Limitations (Documented in `docs/handover/KNOWN_LIMITATIONS.md`):**
-  - Full live funded Testnet `USDC` transfer (`test:testnet` test #2) remains skipped without `STELLAR_TESTNET_SOURCE_SECRET` funded via `https://faucet.circle.com/`.
-  - Live Chromium Freighter extension E2E signing and frontend automated test tooling remain pending.
+  - Live Varial Wallet popup **signing** encountered an upstream extension Testnet balance cache bug (`INSUFFICIENT FUNDS FOR FEE` despite `10,000 XLM` on Horizon).
+  - Frontend automated test/lint tooling (`Vitest`/`Playwright`/`ESLint`) remains pending.
   - Note: `@stellar/freighter-api@3.1.0` reports deprecation in favor of `@stellar/varial-sdk` during `npm ci`.
   - Deferred Wave 4 items listed in `.planning/phases/09-system-integration/SPEC.md` (admin `RECONCILIATION_REQUIRED` resolution endpoint, `gstin` DB column, cookie/refresh auth, Redis/S3 scaling, pagination, `demoData.ts` dynamic import).
-- **Next Step:** Configure local `.env` files (`backend/.env`, `frontend/.env`, `ai-service/.env`) and dev DB (`orbitops`) for live browser + Freighter E2E testing, or start Wave 4 hardening items.
+- **Next Step:** Commit doc updates, push `main` when ready, or start Wave 4 hardening / hackathon demo polish.
